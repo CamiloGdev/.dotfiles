@@ -1,8 +1,5 @@
---- Install lazy.nvim
-require("config.lazy")
+--- Load config folder
+require("config")
 
---- Load remaps
-require("user.remaps")
-
---- Load options
-require("user.options")
+--- Load user configs
+require("user")
