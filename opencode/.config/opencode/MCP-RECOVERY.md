@@ -140,6 +140,20 @@ No se fija versión ni se instala el paquete localmente.
 - El endpoint de reconexión que usa este protocolo
   (`POST /api/experimental/mcp/<server>/connect`) es **experimental**: si
   desaparece en una versión futura, usá `/mcps` (nivel 1) o `/reload` (nivel 3).
+- Servicio compartido y suspensión (verificado 2026-12-01, v2.2.7 → v2.4.3):
+  - [#58111](https://github.com/anomalyco/opencode/issues/58111) **abierto**: el
+    probe usa `fetch` con keep-alive y timeout de 2 s; al volver de suspensión
+    pega contra un socket muerto, 3 timeouts = "servicio no responde" y el
+    servicio se mata y respawnea. Es el disparador del incidente del 19:43.
+  - [#53497](https://github.com/anomalyco/opencode/issues/53497) **cerrado como
+    not planned**: es exactamente nuestro síntoma (TUI con `--session` cae a
+    sesión vacía cuando el backend se reemplaza).
+  - [#54810](https://github.com/anomalyco/opencode/issues/54810) **abierto**: el
+    arranque lento de un store grande hace que el health check declare muerto al
+    servicio y se dispare la tormenta de `serve --service`.
+  - Las notas de v2.3.0–v2.4.3 no mencionan arreglos de servicio, suspensión ni
+    re-attach. Actualizar **no** resuelve esto; `oc-panes-restore` sí.
+
 
 ## 8. Instalación del script
 
@@ -179,5 +193,107 @@ no llega a escribir nada. Procedimiento que sí funciona:
    clientes) tiene el **mismo hash** que la config, y que `opencode api get
    /api/info` responde.
 
-Las TUI reconectan solas leyendo el registro; la sesión en curso continúa. El
-password viejo deja de valer en cuanto arranca el servicio nuevo.
+El password viejo deja de valer en cuanto arranca el servicio nuevo.
+
+> **No es cierto que las TUI reconecten solas.** Verificado el 2026-12-01: tras
+> un `service restart` (o un `service set password`, que reinicia igual) las TUI
+> ajenas a la que lanzó el comando quedan en la pantalla de inicio ("Ask
+> anything…") con el título `OpenCode`, aunque el proceso siga con
+> `--session <id>` y la sesión esté intacta en `opencode.db`. Hay que
+> re-adjuntarlas una por una con `oc-panes-restore` (ver §10). La única TUI que
+> "continúa" es la que ejecutó el restart, y solo porque su cliente reconecta.
+
+## 10. Recuperar las TUI caídas tras reiniciar el servicio
+
+Causa exacta de los dos incidentes vividos (2026-11-30 19:43 por DarkWake, y
+2026-11-30 21:39 por `service set password`): el servicio compartido se
+reemplaza, las TUI pasan a la pantalla de inicio y **no vuelven solas**. Las
+sesiones siguen intactas en `opencode.db`; lo que se pierde es el *attach*.
+
+Herdr conserva el mapa pane → session. La recuperación es:
+
+```sh
+oc-panes-restore --dry-run   # ver qué haría
+oc-panes-restore             # re-adjuntar todos los panes caídos
+```
+
+El script está en `~/.local/bin/oc-panes-restore`. Detalles que importan:
+
+- Nunca escribir en un pane que muestra "Ask anything…": crea una sesión nueva
+  y vacía. Restaurar primero.
+- Si el pane arrancó sin `--session`, Herdr no tiene mapa. Recuperarlo por
+  evidencia: hora de creación del pane en `~/.config/herdr/herdr-server.log`
+  contra `session_v2.time_created` y `directory`.
+- No matar el server de Herdr: se lleva todos los panes y el mapa.
+- Verificar después: cada pane debe tener su proceso `opencode --session <id>`
+  y un solo `opencode serve --service`, y `herdr agent list` debe mostrar
+  `OC | …` o, si la sesión no tiene título, contenido real al leer el pane.
+
+Verificación rápida del estado global:
+
+```sh
+ps -eo pid,command | grep -c '[o]pencode serve --service'          # == 1
+ps -eo pid,command | grep '[o]pencode --session' | wc -l           # # panes
+herdr agent list | python3 -c "import json,sys;[print(a['pane_id'],a.get('terminal_title_stripped')) for a in json.load(sys.stdin)['result']['agents'] if a.get('agent')=='opencode']"
+```
+
+
+## 11. Automatización y mantenimiento
+
+### Re-attach automático (`oc-service-watch`)
+
+Un LaunchAgent (`com.user.opencode-autorestore`) corre `oc-service-watch`, que
+vigila el `pid` en `~/.local/state/opencode/service.json`. **Solo cuando el pid
+cambia** (sleep/wake, `service restart`, `service set …`, actualización) espera a
+que el servicio responda y corre `oc-panes-restore`. Mientras el servicio está
+estable no toca ningún pane, así que no interfiere con un chat nuevo.
+
+```sh
+launchctl print gui/$(id -u)/com.user.opencode-autorestore | head
+tail -f ~/.local/state/opencode/autorestore.log
+
+# pausar sin descargar el agente
+touch ~/.local/state/opencode/autorestore.pause   # reanudar: rm el archivo
+
+# desinstalar
+launchctl bootout gui/$(id -u)/com.user.opencode-autorestore
+```
+
+### Alinear versiones tras `brew upgrade`
+
+`brew upgrade opencode-v2` borra el binario viejo, pero los procesos TUI siguen
+corriendo desde el inodo eliminado. Si el servicio y las TUI quedan en versiones
+distintas, la reconexión empeora (y una TUI nueva puede forzar un reinicio).
+
+```sh
+oc-panes-restore --all      # reinicia todos los panes con su misma sesión
+```
+
+### Podar la base (`oc-db-prune`)
+
+Es la mitigación de #54810: con un store grande, el arranque del servicio es
+lento, el health check lo declara muerto y se dispara la tormenta de
+`serve --service`. Podar acorta el arranque y el WAL checkpoint.
+
+```sh
+oc-db-prune --dry-run      # informa qué borraría (no toca nada)
+oc-db-prune                # pide confirmación escribiendo "podar"
+oc-db-prune --months 3 --yes
+```
+
+Criterio: borra sesiones **sin actividad** en los últimos N meses
+(`time_updated`, no fecha de creación) en los dos formatos de la base (v1:
+`session`/`message`/`part`/`todo`; v2: `session_v2`/`session_message`/`blob_ref`)
+y los `job` asociados. Secuencia:
+
+1. Respaldo consistente en `~/.local/share/opencode/backups/` (rotación: deja 2).
+2. `opencode service stop` → borrado en una transacción con `foreign_keys=ON`.
+3. `wal_checkpoint(TRUNCATE)` + `VACUUM` + `PRAGMA optimize` + `integrity_check`.
+4. `opencode service start` → `oc-panes-restore --all`.
+
+El paso 2-4 corta las TUI ~1-2 minutos; el `trap` del script garantiza que el
+servicio vuelva arriba y los panes se re-adjunten incluso si algo falla. Para
+volver atrás: `opencode service stop` y reemplazar la base por el respaldo.
+
+> No lo corras desde una TUI que estés usando: el reinicio del servicio corta
+> ese pane. Lanzalo detached o desde una terminal normal.

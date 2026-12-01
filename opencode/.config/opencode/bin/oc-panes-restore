@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# oc-panes-restore — devuelve cada pane de OpenCode a la sesión que tenía.
+#
+# Sirve para el fallo típico después de un sleep/wake: el TUI de OpenCode se
+# queda en la pantalla "Ask anything…" (título del pane: "OpenCode") y pierde
+# el attach, aunque Herdr todavía recuerda el id de la sesión del pane.
+#
+# Uso:
+#   oc-panes-restore              restaura todos los panes afectados
+#   oc-panes-restore --dry-run    solo muestra qué haría
+#   oc-panes-restore --only w2S:p1
+#   oc-panes-restore --all        reinicia TODOS los panes con su sesión
+#                                 (útil tras actualizar: alinea las TUI a la
+#                                 versión del servicio)
+#   oc-panes-restore --timeout 30 segundos de espera por pane (default 25)
+#
+# No toca el pane desde el que se ejecuta.
+set -u
+
+DRY=0
+ALL=0
+ONLY=""
+TIMEOUT=25
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --all) ALL=1 ;;
+    --only) ONLY="${2:-}"; shift ;;
+    --timeout) TIMEOUT="${2:-25}"; shift ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "opción desconocida: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+command -v herdr >/dev/null || { echo "herdr no está en PATH" >&2; exit 1; }
+[ "${HERDR_ENV:-}" = 1 ] || { echo "esto debe correr dentro de Herdr" >&2; exit 1; }
+
+pane_agent() { # $1 = pane, imprime el agente en foreground o vacío
+  herdr pane list | python3 -c '
+import json,sys
+p=sys.argv[1]
+for x in json.load(sys.stdin)["result"]["panes"]:
+    if x["pane_id"]==p:
+        print(x.get("agent") or "")
+        break
+' "$1"
+}
+
+pane_title() { # $1 = pane, imprime el título
+  herdr pane list | python3 -c '
+import json,sys
+p=sys.argv[1]
+for x in json.load(sys.stdin)["result"]["panes"]:
+    if x["pane_id"]==p:
+        print(x.get("terminal_title_stripped") or "")
+        break
+' "$1"
+}
+
+# panes candidatos: opencode con sesión conocida y título que NO es "OC | …"
+CANDIDATES=()
+while IFS=$'\t' read -r _pane _sid; do
+  [ -z "${_pane:-}" ] && continue
+  CANDIDATES+=("${_pane}"$'\t'"${_sid}")
+done < <(herdr agent list | python3 -c '
+import json,sys,os
+me=os.environ.get("HERDR_PANE_ID","")
+only=sys.argv[1]
+all_panes=sys.argv[2]=="1"
+for a in json.load(sys.stdin)["result"]["agents"]:
+    if a.get("agent")!="opencode": continue
+    pane=a["pane_id"]
+    if pane==me or (only and pane!=only): continue
+    sid=(a.get("agent_session") or {}).get("value")
+    title=a.get("terminal_title_stripped") or ""
+    if not sid: continue
+    if not all_panes and title.startswith("OC | "): continue
+    print(f"{pane}\t{sid}")
+' "$ONLY" "$ALL")
+
+if [ "${#CANDIDATES[@]}" -eq 0 ]; then
+  echo "Nada que restaurar: todos los panes de OpenCode están en su sesión."
+else
+  echo "Panes a restaurar: ${#CANDIDATES[@]}"
+fi
+
+# avisar de panes en pantalla nueva que NO tienen sesión conocida
+[ "$ALL" = 1 ] || herdr agent list | python3 -c '
+import json,sys,os
+me=os.environ.get("HERDR_PANE_ID","")
+for a in json.load(sys.stdin)["result"]["agents"]:
+    if a.get("agent")!="opencode": continue
+    if a["pane_id"]==me: continue
+    title=a.get("terminal_title_stripped") or ""
+    if title.startswith("OC | "): continue
+    if (a.get("agent_session") or {}).get("value"): continue
+    print("AVISO: %s está en pantalla nueva y Herdr no tiene sesión guardada; hay que elegirla a mano." % a["pane_id"])
+'
+
+fail=0
+for row in ${CANDIDATES[@]+"${CANDIDATES[@]}"}; do
+  pane="${row%%$'\t'*}"
+  sid="${row##*$'\t'}"
+  echo "=== $pane -> $sid"
+
+  if [ "$DRY" = 1 ]; then
+    echo "  (dry-run) herdr pane run $pane \"opencode --session $sid\""
+    continue
+  fi
+
+  herdr agent send-keys "$pane" ctrl+c >/dev/null 2>&1
+  sleep 0.6
+  herdr agent send-keys "$pane" ctrl+c >/dev/null 2>&1
+  sleep 1.5
+
+  if [ -n "$(pane_agent "$pane")" ]; then
+    herdr agent send-keys "$pane" ctrl+c >/dev/null 2>&1
+    sleep 1.5
+  fi
+  if [ -n "$(pane_agent "$pane")" ]; then
+    echo "  SKIP: sigue un agente en foreground ($(pane_agent "$pane"))"
+    fail=1
+    continue
+  fi
+
+  herdr pane run "$pane" "opencode --session $sid" >/dev/null 2>&1
+
+  ok=0
+  for _ in $(seq 1 "$TIMEOUT"); do
+    sleep 1
+    case "$(pane_title "$pane")" in
+      "OC | "*) ok=1; break ;;
+    esac
+  done
+  if [ "$ok" = 1 ]; then
+    echo "  OK: $(pane_title "$pane")"
+  else
+    echo "  FAIL: título = '$(pane_title "$pane")'"
+    fail=1
+  fi
+done
+
+exit "$fail"

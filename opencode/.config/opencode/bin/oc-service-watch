@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# oc-service-watch — re-adjunta los panes cuando el servicio de OpenCode cambia.
+#
+# El fallo que mitiga: cada vez que el servicio compartido se reemplaza (sleep/
+# wake con falso positivo del probe, `service restart`, `service set ...`), las
+# TUI se quedan en "Ask anything…" y no vuelven solas. Este vigilante detecta
+# el cambio de pid en el registro del servicio y corre oc-panes-restore.
+#
+# Solo actúa cuando el pid cambia: mientras el servicio está estable no toca
+# ningún pane, así que no interfiere si abrís un chat nuevo.
+#
+# Uso:
+#   oc-service-watch            # bucle (lo corre el LaunchAgent)
+#   oc-service-watch --once     # una pasada, útil para probar
+#
+# Desactivar temporalmente sin descargar el agente:
+#   touch ~/.local/state/opencode/autorestore.pause
+set -uo pipefail
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export HERDR_ENV=1
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+SERVICE_JSON="$STATE_DIR/service.json"
+LOG="$STATE_DIR/autorestore.log"
+PAUSE_MARKER="$STATE_DIR/autorestore.pause"
+INTERVAL="${OC_WATCH_INTERVAL:-10}"
+ONCE=0
+
+[ "${1:-}" = "--once" ] && ONCE=1
+case "$INTERVAL" in ''|*[!0-9]*) INTERVAL=10 ;; esac
+
+mkdir -p "$STATE_DIR"
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG"; }
+
+# rota el log si crece demasiado
+if [ -f "$LOG" ] && [ "$(wc -c <"$LOG" 2>/dev/null || echo 0)" -gt 1048576 ]; then
+  tail -n 2000 "$LOG" >"$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+fi
+
+read_pid() {
+  python3 - "$SERVICE_JSON" <<'PY' 2>/dev/null
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        print(json.load(f).get("pid") or "")
+except Exception:
+    print("")
+PY
+}
+
+# ¿el servicio ya responde? evita restaurar durante el hueco del reinicio
+service_ready() {
+  opencode api get /api/info >/dev/null 2>&1
+}
+
+restore_once() {
+  local reason="$1"
+  [ -e "$PAUSE_MARKER" ] && { log "pausado ($PAUSE_MARKER), no restauro"; return 0; }
+  command -v oc-panes-restore >/dev/null 2>&1 || { log "falta oc-panes-restore"; return 1; }
+  for _ in $(seq 1 30); do
+    if service_ready; then break; fi
+    sleep 2
+  done
+  log "restaurando panes ($reason)"
+  if oc-panes-restore >>"$LOG" 2>&1; then
+    log "restore ok"
+  else
+    log "restore terminó con fallos (ver líneas anteriores)"
+  fi
+}
+
+last="$(read_pid)"
+log "watch iniciado pid=${last:-desconocido} intervalo=${INTERVAL}s"
+
+if [ "$ONCE" = 1 ]; then
+  restore_once "manual --once"
+  exit 0
+fi
+
+while :; do
+  sleep "$INTERVAL"
+  cur="$(read_pid)"
+  [ -z "$cur" ] && continue
+  if [ "$cur" != "$last" ]; then
+    log "pid del servicio cambió: ${last:-desconocido} -> $cur"
+    last="$cur"
+    sleep 2
+    restore_once "pid $cur"
+  fi
+done

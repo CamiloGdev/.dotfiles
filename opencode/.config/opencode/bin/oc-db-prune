@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# oc-db-prune — recorta la base de OpenCode y deja solo lo reciente.
+#
+# Borra las sesiones SIN ACTIVIDAD en los últimos N meses (por `time_updated`,
+# no por fecha de creación), en los dos formatos que guarda la base:
+#   - v2: session_v2  -> session_message, blob_ref, session_inbox (cascada)
+#   - v1: session     -> message -> part, todo               (cascada)
+# y las filas de `job` que apuntan a esas sesiones (esa tabla no tiene cascada).
+#
+# El objetivo es #54810: un store grande hace lento el arranque del servicio
+# (WAL checkpoint + backfill v1→v2), el health check lo declara muerto y se
+# dispara la tormenta de `serve --service` que deja a todas las TUI sin attach.
+#
+# Uso:
+#   oc-db-prune --dry-run          # solo informa, no toca nada
+#   oc-db-prune                    # pide confirmación
+#   oc-db-prune --yes              # sin preguntar
+#   oc-db-prune --months 3 --yes   # otro corte
+#
+# Siempre respalda antes de borrar y, al terminar, levanta el servicio y
+# re-adjunta los panes con oc-panes-restore.
+set -uo pipefail
+
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+DB="${OPENCODE_DB:-$HOME/.local/share/opencode/opencode.db}"
+BACKUP_DIR="${OC_BACKUP_DIR:-$HOME/.local/share/opencode/backups}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/opencode"
+PAUSE_MARKER="$STATE_DIR/autorestore.pause"
+MONTHS=2
+KEEP_BACKUPS=2
+ASSUME_YES=0
+DRY=0
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --months)   MONTHS="${2:?falta el valor de --months}"; shift ;;
+    --yes|-y)   ASSUME_YES=1 ;;
+    --dry-run)  DRY=1 ;;
+    --keep-backups) KEEP_BACKUPS="${2:?falta el valor de --keep-backups}"; shift ;;
+    -h|--help)  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "opción desconocida: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+case "$MONTHS" in ''|*[!0-9]*) echo "✗ --months debe ser un entero" >&2; exit 2 ;; esac
+[ "$MONTHS" -ge 1 ] || { echo "✗ --months debe ser >= 1" >&2; exit 2; }
+
+say() { printf '%s\n' "$*"; }
+
+command -v sqlite3 >/dev/null || { echo "✗ falta sqlite3" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "✗ falta python3" >&2; exit 1; }
+[ -f "$DB" ] || { echo "✗ no existe la base: $DB" >&2; exit 1; }
+
+# --- corte: N meses calendario hacia atrás -----------------------------------
+read -r CUT_MS CUT_HUMAN <<EOF
+$(python3 - "$MONTHS" <<'PY'
+import datetime, sys
+n = int(sys.argv[1])
+now = datetime.datetime.now()
+total = (now.year * 12 + now.month - 1) - n
+y, m = divmod(total, 12)
+m += 1
+dim = [31, 29 if (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) else 28,
+       31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
+cut = datetime.datetime(y, m, min(now.day, dim))
+print(int(cut.timestamp() * 1000), cut.strftime('%Y-%m-%d'))
+PY
+)
+EOF
+
+q() { sqlite3 "file:$DB?mode=ro" "$1" 2>/dev/null; }
+
+SESS_DEL=$(q "select count(*) from session_v2 where time_updated < $CUT_MS;")
+SESS_KEEP=$(q "select count(*) from session_v2 where time_updated >= $CUT_MS;")
+MSG_DEL=$(q "select count(*) from session_message where session_id in (select id from session_v2 where time_updated < $CUT_MS);")
+V1_DEL=$(q "select count(*) from session where time_updated < $CUT_MS;")
+JOB_DEL=$(q "select count(*) from job where session_id in (select id from session_v2 where time_updated < $CUT_MS);")
+BYTES=$(q "select
+    (select coalesce(sum(length(data)),0) from session_message where session_id in (select id from session_v2 where time_updated < $CUT_MS))
+  + (select coalesce(sum(length(p.data)),0) from session s join message m on m.session_id=s.id join part p on p.message_id=m.id where s.time_updated < $CUT_MS);")
+DB_BYTES=$(stat -f%z "$DB" 2>/dev/null || stat -c%s "$DB")
+MB_DEL=$(( ${BYTES:-0} / 1048576 ))
+
+say "Base:      $DB"
+say "Tamaño:    $(( DB_BYTES / 1048576 )) MB"
+say "Corte:     actividad anterior a $CUT_HUMAN (${MONTHS} meses)"
+say ""
+say "Borraría:  ${SESS_DEL:-?} sesiones v2 (${MSG_DEL:-?} mensajes) + ${V1_DEL:-?} sesiones v1 + ${JOB_DEL:-?} jobs"
+say "Conserva:  ${SESS_KEEP:-?} sesiones v2"
+say "A liberar: ~${MB_DEL} MB de datos (más índices; el archivo baja tras VACUUM)"
+say ""
+
+if [ -z "${SESS_DEL:-}" ]; then
+  echo "✗ no pude leer la base (¿está bloqueada?)" >&2
+  exit 1
+fi
+if [ "$SESS_DEL" -eq 0 ]; then
+  say "Nada que podar: todas las sesiones tienen actividad reciente."
+  exit 0
+fi
+
+if [ "$DRY" = 1 ]; then
+  say "(dry-run) no se modificó nada."
+  exit 0
+fi
+
+# --- preflight de espacio ----------------------------------------------------
+FREE_BYTES=$(df -k "$(dirname "$DB")" | awk 'NR==2{print $4 * 1024}')
+NEED_BYTES=$(( DB_BYTES + DB_BYTES / 2 ))
+if [ -n "${FREE_BYTES:-}" ] && [ "$FREE_BYTES" -lt "$NEED_BYTES" ]; then
+  echo "✗ espacio insuficiente para respaldar ($(( FREE_BYTES / 1048576 )) MB libres, se necesitan ~$(( NEED_BYTES / 1048576 )) MB)" >&2
+  exit 1
+fi
+
+if [ "$ASSUME_YES" != 1 ]; then
+  printf 'Escribí "podar" para continuar: '
+  read -r answer
+  [ "$answer" = "podar" ] || { say "cancelado."; exit 1; }
+fi
+
+mkdir -p "$BACKUP_DIR" "$STATE_DIR"
+STAMP=$(date +%Y%m%d-%H%M%S)
+BACKUP="$BACKUP_DIR/opencode-$STAMP.db"
+
+STOPPED=0
+
+# Pase lo que pase, el servicio queda arriba y los panes re-adjuntados.
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  if [ "$STOPPED" = 1 ]; then
+    if ! pgrep -f 'opencode serve --service' >/dev/null 2>&1; then
+      say "→ levantando el servicio…"
+      opencode service start >/dev/null 2>&1 || true
+      sleep 3
+    fi
+    if command -v oc-panes-restore >/dev/null 2>&1; then
+      # --all alinea además las TUI que quedaron con el binario viejo tras un
+      # `brew upgrade`; sin esto se mezclan versiones contra el mismo servicio.
+      say "→ re-adjuntando panes…"
+      HERDR_ENV=1 oc-panes-restore --all || say "  (oc-panes-restore reportó fallos; corré 'oc-panes-restore' a mano)"
+    fi
+  fi
+  # el marcador se quita al final para que el vigilante no se cruce con esto
+  rm -f "$PAUSE_MARKER"
+  exit $rc
+}
+trap on_exit EXIT
