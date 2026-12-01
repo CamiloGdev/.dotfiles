@@ -159,3 +159,25 @@ Requisitos: `curl`, `python3`, `lsof` (todos de serie en macOS) y el servicio de
 OpenCode corriendo. No imprime credenciales: lee el password del servicio desde
 `~/.config/opencode/service.json` y lo usa con basic auth (`opencode:<password>`)
 solo en memoria.
+
+## 9. Rotación del password del servicio
+
+Ojo con el atajo: `opencode service set password <valor>` **reinicia el
+servicio**, y como el comando vive dentro de ese servicio, se cancela a mitad y
+no llega a escribir nada. Procedimiento que sí funciona:
+
+1. Escribir la clave `password` en `~/.config/opencode/service.json` preservando
+   el resto de claves, con permisos `600` (escritura atómica: temp + rename).
+2. Reiniciar **detachado**, para que el proceso sobreviva al `SIGTERM` del
+   servicio:
+
+   ```sh
+   python3 -c "import subprocess; subprocess.Popen(['opencode','service','restart'], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"
+   ```
+
+3. Verificar que `~/.local/state/opencode/service.json` (registro que leen los
+   clientes) tiene el **mismo hash** que la config, y que `opencode api get
+   /api/info` responde.
+
+Las TUI reconectan solas leyendo el registro; la sesión en curso continúa. El
+password viejo deja de valer en cuanto arranca el servicio nuevo.
