@@ -38,7 +38,7 @@
           "chrome"
         ],
         "environment": {
-          "PLAYWRIGHT_MCP_OUTPUT_DIR": "{env:HOME}/Library/Caches/playwright-mcp-output"
+          "PLAYWRIGHT_MCP_OUTPUT_DIR": "{env:HOME}/.cache/playwright-mcp-output"
         },
         "timeout": {
           "startup": 60000

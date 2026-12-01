@@ -1,4 +1,5 @@
 lazy-lock.json
+node_modules/
 
 # Ignore backups folder and its contents
 backups/

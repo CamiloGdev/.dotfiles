@@ -12,15 +12,15 @@ Aplica a **cualquier** MCP, no solo a `playwright`.
 - En la TUI el servidor aparece `failed` / sus tools desaparecen, o
   `opencode mcp list` lo muestra así.
 - En el log: `mcp connect failed server=<nombre> status.error="Request timed out"`.
-- Suele pasar **al abrir la laptop después de cerrarla**.
+- Suele pasar **al despertar el equipo después de suspenderlo**.
 
 ## 2. Causa
 
 Los MCP locales que se lanzan con `npx` (nuestro caso: `playwright`) consultan el
 registro de npm **en cada arranque** para resolver `@latest`. Al despertar de
 suspensión la red/DNS tarda unos segundos en volver, así que el handshake se
-queda esperando. Si además la Mac vuelve a dormirse a mitad del intento, el
-plazo de 60 s vence mientras está suspendida.
+queda esperando. Si además el equipo vuelve a dormirse a mitad del intento, el
+plazo de 60 s vence mientras está suspendido.
 
 OpenCode **no reintenta** un MCP local que falló: queda `failed` hasta que se
 reconecta a mano o se reinicia el servicio. Es una limitación conocida del
@@ -84,9 +84,14 @@ Reinicia el servicio compartido. Corta la conexión de todas las TUI abiertas
 # estado por directorio
 mcp-doctor --list
 
-# ¿el fallo coincide con un despertar de la Mac?
+# ¿el fallo coincide con un despertar del equipo?
 grep 'server=<nombre>' ~/.local/share/opencode/log/opencode.log | tail -5
+
+# macOS
 pmset -g log | grep -E "Entering Sleep|DarkWake from|Wake from" | tail -10
+
+# Linux (Arch)
+journalctl --since "1 hour ago" --no-pager | grep -iE "suspend|hibernate|resume" | tail -10
 
 # ¿hay red/DNS en este momento?
 curl -sSf -o /dev/null -w '%{http_code}\n' https://registry.npmjs.org/-/ping
@@ -169,7 +174,8 @@ Symlink ya creado:
 ln -sfn ~/.dotfiles/opencode/.config/opencode/bin/mcp-doctor ~/.local/bin/mcp-doctor
 ```
 
-Requisitos: `curl`, `python3`, `lsof` (todos de serie en macOS) y el servicio de
+Requisitos: `curl`, `python3`, `lsof` (de serie en macOS; en Arch:
+`sudo pacman -S --needed curl python lsof`) y el servicio de
 OpenCode corriendo. No imprime credenciales: lee el password del servicio desde
 `~/.config/opencode/service.json` y lo usa con basic auth (`opencode:<password>`)
 solo en memoria.

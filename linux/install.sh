@@ -94,6 +94,7 @@ mkdir -p ~/.config
 stow -R nvim -t ~
 stow -R kitty -t ~
 stow -R tmux -t ~
+stow -R Ghostty -t ~
 
 # hacer backup de .zshrc y linkear el archivo de configuración desde dotfiles
 mv ~/.zshrc ~/.dotfiles/backups/

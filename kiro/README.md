@@ -12,7 +12,7 @@ Linear Bearer token.
 | `linear` | OAuth (2.29.1+) | Fixed in Kiro CLI 2.29.1 ([#11758](https://github.com/kirodotdev/Kiro/issues/11758)). Authenticate with `/mcp`; the OpenCode token sync remains as a fallback. |
 | `newrelic_pdn` | `api-key` header | `NEW_RELIC_API_KEY` (see `~/.config/newrelic/nerdgraph.env`). |
 | `newrelic_qa` | `api-key` header | `NEW_RELIC_API_KEY_QA`. |
-| `playwright` | local (`npx`) | Playwright MCP with Chrome; output under `~/Library/Caches/playwright-mcp-output`. Requires Node 18+. |
+| `playwright` | local (`npx`) | Playwright MCP with Chrome; output under `~/.cache/playwright-mcp-output`. Requires Node 18+. |
 
 ## Setup on a new machine
 

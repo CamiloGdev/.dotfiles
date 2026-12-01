@@ -18,7 +18,7 @@ font-size = 14
 # └──────────────────────────────────────────────────────────────────────────────┘
 
 background-opacity = 0.85
-background-blur-radius = 40
+background-blur = 40
 
 window-decoration = true
 window-padding-color = extend
@@ -27,7 +27,7 @@ window-padding-balance = true
 window-height = 100
 window-width = 100
 
-gtk-tabs-location = hidden
+window-show-tab-bar = never
 
 
 # ┌──────────────────────────────────────────────────────────────────────────────┐
