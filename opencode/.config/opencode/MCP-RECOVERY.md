@@ -297,3 +297,21 @@ volver atrás: `opencode service stop` y reemplazar la base por el respaldo.
 
 > No lo corras desde una TUI que estés usando: el reinicio del servicio corta
 > ese pane. Lanzalo detached o desde una terminal normal.
+
+## 12. Dependencias de plugins (`~/.config/opencode`)
+
+- **Gestor: npm.** `bun` no está instalado; el viejo `bun.lock` quedó congelado en
+  `1.2.15` y se eliminó. La fuente de verdad es `package.json` + `package-lock.json`.
+- **`@opencode-ai/plugin`** (dependencia): SDK V1. `plugins/open-code-review.ts`
+  lo importa de forma estática (`tool()`), así que debe existir aunque en V2 solo
+  corra la rama `setupV2`.
+- **`@opencode/plugin`** (devDependency): SDK V2, versionado igual que la app
+  (2.4.3). El plugin lo usa solo como tipos; la doc oficial pide que cada plugin
+  dependa de la versión del release al que apunta.
+- **`node_modules` vive en el repo** (ignorado por git) y
+  `~/.config/opencode/node_modules` es un symlink a él, para que haya una sola
+  instalación y el runtime resuelva los módulos igual que el editor.
+- **Dónde se registran los plugins:** `cli.json` (`plugins`) para partes de
+  TUI/CLI, `opencode.jsonc` (`plugins`) para partes de servidor. `tui.jsonc` ya
+  no lleva plugins: esa era la forma de V1 y quedaba duplicando el registro de
+  `herdr-opencode`.
