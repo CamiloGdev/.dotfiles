@@ -65,3 +65,24 @@ Seguir los pasos de instalación usando apt repository de la página oficial de 
 
 * (sudo apt-get install language-pack-es language-pack-es-base)
 * (sudo update-locale LANG=es_CO.UTF-8)
+
+## Herdr en Arch Linux
+
+Herdr usa `setsid` en Linux: el server se desacopla de la terminal y sobrevive al
+cierre del cliente. Al volver a ejecutar `herdr` se re-adjunta al mismo server;
+si el server se reinicia, restaura layout y sesiones de agentes gracias a
+`[session] resume_agents_on_restore = true` y a la integración de OpenCode.
+
+- Config Arch: `stow --no-folding herdr-arch -t ~` (no usar el paquete `herdr`,
+  que es el de macOS).
+- Integración OpenCode: el plugin TUI V2 ya está en `opencode/`; el plugin
+  server-side `herdr-agent-state.js` se instala con
+  `herdr integration install opencode`. En V2, Herdr puede reportar
+  `needs repair` por el registro V1 en `tui.jsonc`; es esperado si se usa solo
+  V2, no re-agregar el plugin V1.
+- Autorestore: `stow --no-folding systemd -t ~`,
+  `systemctl --user daemon-reload` y
+  `systemctl --user enable --now opencode-autorestore.service`.
+- El server de Herdr no necesita unit: se lanza al ejecutar `herdr` y queda
+  detachado. Un unit `herdr server` solo hace falta si se quiere auto-arranque
+  al iniciar sesión (no es el comportamiento de macOS).

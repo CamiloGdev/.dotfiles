@@ -1,0 +1,17 @@
+[Unit]
+Description=Re-attach OpenCode panes after the shared service restarts (Herdr)
+Documentation=https://herdr.dev
+# macOS equivalent: the LaunchAgent com.user.opencode-autorestore.
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/oc-service-watch
+WorkingDirectory=%h
+Environment=HERDR_ENV=1
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
