@@ -1,0 +1,51 @@
+# Extensiones compartidas para Kiro / Cursor / VS Code.
+# Fuente de verdad: lo instalado en Kiro.
+# Se aplican con: vscode/sync-extensions.sh
+# Formato: publisher.extension (sin versión; cada editor resuelve la última compatible).
+
+# UI / tema
+Catppuccin.catppuccin-vsc
+zhuangtongfa.material-theme
+
+# Productividad / navegación
+asvetliakov.vscode-neovim
+ryuta46.multi-command
+drcika.apc-extension
+usernamehw.errorlens
+
+# Git
+eamodio.gitlens
+mhutchie.git-graph
+donjayamanne.githistory
+GitHub.vscode-pull-request-github
+
+# Elixir / Erlang
+# Kiro/VS Code lo tienen como JakeBecker.elixir-ls; Cursor lo sirve como
+# elixir-lsp.elixir-ls (misma extensión). El script resuelve el alias.
+JakeBecker.elixir-ls
+pantajoe.vscode-elixir-credo
+
+# Lua
+sumneko.lua
+# yinfei.luahelper solo existe en el marketplace de VS Code; Cursor lo omite.
+yinfei.luahelper
+
+# Formato / lint / texto
+biomejs.biome
+streetsidesoftware.code-spell-checker
+streetsidesoftware.code-spell-checker-spanish
+DavidAnson.vscode-markdownlint
+
+# Datos / diagramas / API
+mechatroner.rainbow-csv
+MermaidChart.vscode-mermaid-chart
+onlyutkarsh.mermaid-diagram-lens
+bierner.markdown-mermaid
+humao.rest-client
+bruno-api-client.bruno
+
+# YAML / infra
+redhat.vscode-yaml
+
+# Otros
+sst-dev.opencode
