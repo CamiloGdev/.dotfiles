@@ -106,6 +106,20 @@ palette = 15=#f3f6f9
 # │                         LOCAL MACHINE OVERRIDES                              │
 # └──────────────────────────────────────────────────────────────────────────────┘
 
-# Optional per-machine overrides (not versioned). Example on Arch:
-# ~/.config/ghostty-local.conf with background-opacity/window-decoration.
+# Optional per-machine overrides (not versioned). Create
+# ~/.config/ghostty-local.conf; its values load after this file and win.
+#
+# Useful options (uncomment in the local file, not here):
+#
+#   # Misma opacidad que macOS. Ajusta si en Arch se ve muy sutil.
+#   background-opacity = 0.85
+#
+#   # Acerca el color de la titlebar GTK al del terminal (sigue siendo opaca;
+#   # GTK no soporta alpha en la titlebar sin quitarla).
+#   window-theme = ghostty
+#   window-titlebar-background = 06080f
+#   window-titlebar-foreground = f3f6f9
+#
+#   # Quita la titlebar por completo: toda la ventana queda transparente.
+#   window-decoration = false
 config-file = ?~/.config/ghostty-local.conf
