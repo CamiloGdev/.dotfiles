@@ -12,13 +12,14 @@
 # dispara la tormenta de `serve --service` que deja a todas las TUI sin attach.
 #
 # Uso:
-#   oc-db-prune --dry-run          # solo informa, no toca nada
-#   oc-db-prune                    # pide confirmación
-#   oc-db-prune --yes              # sin preguntar
-#   oc-db-prune --months 3 --yes   # otro corte
+#   oc-db-prune --dry-run            # solo informa, no toca nada
+#   oc-db-prune                      # pide confirmación
+#   oc-db-prune --yes                # sin preguntar
+#   oc-db-prune --months 3 --yes     # otro corte
+#   oc-db-prune --keep-service --yes # no toca el servicio (probar sobre copia)
 #
 # Siempre respalda antes de borrar y, al terminar, levanta el servicio y
-# re-adjunta los panes con oc-panes-restore.
+# re-adjunta los panes con oc-panes-restore --all.
 set -uo pipefail
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -31,14 +32,16 @@ MONTHS=2
 KEEP_BACKUPS=2
 ASSUME_YES=0
 DRY=0
+KEEP_SERVICE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --months)   MONTHS="${2:?falta el valor de --months}"; shift ;;
-    --yes|-y)   ASSUME_YES=1 ;;
-    --dry-run)  DRY=1 ;;
+    --months)       MONTHS="${2:?falta el valor de --months}"; shift ;;
+    --yes|-y)       ASSUME_YES=1 ;;
+    --dry-run)      DRY=1 ;;
+    --keep-service) KEEP_SERVICE=1 ;;
     --keep-backups) KEEP_BACKUPS="${2:?falta el valor de --keep-backups}"; shift ;;
-    -h|--help)  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "opción desconocida: $1" >&2; exit 2 ;;
   esac
   shift
@@ -70,7 +73,10 @@ PY
 )
 EOF
 
-q() { sqlite3 "file:$DB?mode=ro" "$1" 2>/dev/null; }
+q() {
+  sqlite3 "file:$DB?mode=ro" "$1" 2>/dev/null && return 0
+  sqlite3 "$DB" "$1" 2>/dev/null
+}
 
 SESS_DEL=$(q "select count(*) from session_v2 where time_updated < $CUT_MS;")
 SESS_KEEP=$(q "select count(*) from session_v2 where time_updated >= $CUT_MS;")
@@ -100,7 +106,6 @@ if [ "$SESS_DEL" -eq 0 ]; then
   say "Nada que podar: todas las sesiones tienen actividad reciente."
   exit 0
 fi
-
 if [ "$DRY" = 1 ]; then
   say "(dry-run) no se modificó nada."
   exit 0
@@ -123,7 +128,6 @@ fi
 mkdir -p "$BACKUP_DIR" "$STATE_DIR"
 STAMP=$(date +%Y%m%d-%H%M%S)
 BACKUP="$BACKUP_DIR/opencode-$STAMP.db"
-
 STOPPED=0
 
 # Pase lo que pase, el servicio queda arriba y los panes re-adjuntados.
@@ -148,3 +152,74 @@ on_exit() {
   exit $rc
 }
 trap on_exit EXIT
+
+say "→ 1/6 respaldo en $BACKUP"
+if ! sqlite3 "$DB" ".backup '$BACKUP'"; then
+  echo "✗ falló el respaldo; no se toca nada" >&2
+  exit 1
+fi
+BK_SIZE=$(stat -f%z "$BACKUP" 2>/dev/null || stat -c%s "$BACKUP")
+if [ "${BK_SIZE:-0}" -lt $(( DB_BYTES / 2 )) ]; then
+  echo "✗ el respaldo quedó sospechosamente chico ($(( BK_SIZE / 1048576 )) MB); abortando" >&2
+  exit 1
+fi
+say "  respaldo OK: $(( BK_SIZE / 1048576 )) MB"
+
+# rotación de respaldos viejos
+ls -1t "$BACKUP_DIR"/opencode-*.db 2>/dev/null | tail -n +$(( KEEP_BACKUPS + 1 )) | while read -r old; do
+  rm -f "$old" && say "  respaldo viejo eliminado: $(basename "$old")"
+done
+
+say "→ 2/6 servicio"
+if [ "$KEEP_SERVICE" = 1 ]; then
+  say "  (--keep-service: no toco el servicio)"
+else
+  say "  deteniendo (las TUI se cortan; se restauran al final)"
+  touch "$PAUSE_MARKER"
+  STOPPED=1
+  opencode service stop >/dev/null 2>&1 || true
+  for _ in $(seq 1 20); do
+    pgrep -f 'opencode serve --service' >/dev/null 2>&1 || break
+    sleep 1
+  done
+  if pgrep -f 'opencode serve --service' >/dev/null 2>&1; then
+    say "  no se detuvo solo; terminando procesos"
+    pkill -f 'opencode serve --service' >/dev/null 2>&1 || true
+    sleep 2
+  fi
+fi
+
+say "→ 3/6 podando sesiones"
+if ! sqlite3 "$DB" <<SQL
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE prune_ids AS
+  SELECT id FROM session_v2 WHERE time_updated < $CUT_MS;
+DELETE FROM job WHERE session_id IN (SELECT id FROM prune_ids);
+DELETE FROM session_v2 WHERE id IN (SELECT id FROM prune_ids);
+DELETE FROM session WHERE id IN (SELECT id FROM prune_ids) OR time_updated < $CUT_MS;
+COMMIT;
+SQL
+then
+  echo "✗ falló el borrado; la base queda como estaba y el respaldo está en $BACKUP" >&2
+  exit 1
+fi
+
+say "→ 4/6 compactando"
+sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA optimize;" >/dev/null || {
+  echo "✗ falló VACUUM (los datos ya están podados y el respaldo existe)" >&2
+  exit 1
+}
+
+say "→ 5/6 verificando integridad"
+INTEGRITY=$(sqlite3 "$DB" "PRAGMA integrity_check;")
+say "  integrity_check: $INTEGRITY"
+[ "$INTEGRITY" = "ok" ] || { echo "✗ integridad rota; restaurá el respaldo: $BACKUP" >&2; exit 1; }
+
+NEW_BYTES=$(stat -f%z "$DB" 2>/dev/null || stat -c%s "$DB")
+say "→ 6/6 listo: $(( DB_BYTES / 1048576 )) MB → $(( NEW_BYTES / 1048576 )) MB"
+say "  sesiones conservadas: $(q "select count(*) from session_v2 where time_updated >= $CUT_MS;")"
+say "  respaldo: $BACKUP"
+
+# el trap on_exit se encarga de levantar el servicio y re-adjuntar los panes
+exit 0
