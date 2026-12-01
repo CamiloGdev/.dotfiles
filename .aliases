@@ -65,3 +65,234 @@ alias vim="nvim"
 # Kiro CLI no completa el OAuth del MCP de Linear (bug #11758); este alias
 # sincroniza el token de Linear desde OpenCode hacia la config MCP de Kiro.
 alias kiro-linear-sync="~/.config/kiro-linear/sync-token.sh"
+
+# ── CAFÉ: que el equipo no se duerma ─────────────────────────────────
+# Equivalente a `caffeinate` de macOS. En Linux usa systemd-inhibit y,
+# si hay KDE, también kde-inhibit para frenar el bloqueo de pantalla.
+#   cafe            → no suspende + pantalla siempre encendida   (caffeinate -i -d)
+#   cafe work       → no suspende, la pantalla puede apagarse    (caffeinate -i)
+#   cafe 45m        → modo normal por 45 min (s/m/h/d; número = minutos)
+#   cafe -b 2h      → en segundo plano; se para con `cafe stop`
+#   cafe -l 8h      → además ignora el cierre de la tapa
+#   cafe <comando>  → inhibe solo mientras corre el comando
+#   cafe status | stop | help
+
+_cafe_pidfile() {
+  print -r -- "${XDG_CACHE_HOME:-$HOME/.cache}/cafe/pids"
+}
+
+_cafe_track() {
+  local f
+  f=$(_cafe_pidfile)
+  mkdir -p "${f:h}"
+  print -r -- "$1" >> "$f"
+}
+
+_cafe_kill_tree() {
+  local pid=$1 child
+  local -a kids
+  kids=(${(f)"$(pgrep -P "$pid" 2>/dev/null)"})
+  for child in "${kids[@]}"; do
+    [[ $child =~ '^[0-9]+$' ]] && _cafe_kill_tree "$child"
+  done
+  kill "$pid" 2>/dev/null
+}
+
+_cafe_stop() {
+  emulate -L zsh
+  local f pid
+  local -a pids
+  f=$(_cafe_pidfile)
+  if [[ ! -s $f ]]; then
+    print 'cafe: no hay nada en segundo plano.'
+    return 0
+  fi
+  pids=(${(f)"$(command cat "$f")"})
+  for pid in "${pids[@]}"; do
+    [[ $pid =~ '^[0-9]+$' ]] || continue
+    # evita matar un PID reciclado por otro proceso
+    local pcmd
+    pcmd=$(ps -o args= -p "$pid" 2>/dev/null)
+    [[ $pcmd == *cafe* || $pcmd == *caffeinate* ]] || continue
+    if kill -0 "$pid" 2>/dev/null; then
+      _cafe_kill_tree "$pid"
+      print "cafe: detenido (pid $pid)"
+    fi
+  done
+  : > "$f"
+}
+
+_cafe_status() {
+  emulate -L zsh
+  local f pid
+  local -a alive
+  f=$(_cafe_pidfile)
+  if [[ -r $f ]]; then
+    while IFS= read -r pid; do
+      [[ $pid =~ '^[0-9]+$' ]] || continue
+      kill -0 "$pid" 2>/dev/null && alive+=("$pid")
+    done < "$f"
+    : > "$f"
+    (( ${#alive} )) && print -r -- "${(F)alive}" >> "$f"
+  fi
+
+  if (( ${#alive} )); then
+    print "cafe: activo en segundo plano (pids: ${alive[*]})"
+  else
+    print 'cafe: sin procesos en segundo plano'
+  fi
+
+  print
+  if (( $+commands[systemd-inhibit] )); then
+    systemd-inhibit --list
+  elif (( $+commands[caffeinate] )); then
+    pgrep -fl caffeinate || print 'cafe: sin procesos caffeinate'
+  fi
+}
+
+_cafe_help() {
+  command cat <<'EOF'
+cafe — mantener el equipo despierto (caffeinate para Linux/macOS)
+
+  cafe              no suspende y no apaga ni bloquea la pantalla  (caffeinate -i -d)
+  cafe work         no suspende, pero deja apagar/bloquear pantalla (caffeinate -i)
+  cafe 45m          modo normal durante 45 min (s/m/h/d; número solo = minutos)
+  cafe work 2h      modo work durante 2 horas
+  cafe -b 2h        en segundo plano; cerrar la terminal no lo corta
+  cafe -l 8h        además ignora el cierre de la tapa
+  cafe <comando>    inhibe solo mientras corre el comando
+  cafe -- work      para comandos que se llaman como un modo (work/status/stop)
+  cafe status       ver inhibidores activos
+  cafe stop         detener lo lanzado con -b
+  cafe help
+
+Ejemplos:
+  cafe -b 3h            descarga larga sin que se suspenda
+  cafe make -j8         compilar sin pausas
+  cafe -l 8h            jornada con la tapa cerrada
+  cafework 1h           reunión: sigue trabajando, pantalla puede apagarse
+EOF
+}
+
+cafe() {
+  emulate -L zsh
+  local mode=full bg=0 lid=0 secs=0
+  local -a cmd
+
+  while (( $# )); do
+    case "$1" in
+      -b|--bg|--background) bg=1; shift ;;
+      -l|--lid|--tapa) lid=1; shift ;;
+      -w|--work|work) mode=work; shift ;;
+      --full) mode=full; shift ;;
+      -h|--help|help) _cafe_help; return 0 ;;
+      status|st) _cafe_status; return 0 ;;
+      stop|off|kill) _cafe_stop; return 0 ;;
+      --) shift; cmd=("$@"); break ;;
+      -?*) print -u2 "cafe: opción desconocida: $1 (ver 'cafe help')"; return 2 ;;
+      *)
+        if [[ $1 =~ '^([0-9]+)([smhd]?)$' ]]; then
+          local n=$match[1] u=$match[2]
+          case $u in
+            s) secs=$n ;;
+            m|'') secs=$(( n * 60 )) ;;
+            h) secs=$(( n * 3600 )) ;;
+            d) secs=$(( n * 86400 )) ;;
+          esac
+          if (( secs < 1 )); then
+            print -u2 'cafe: la duración debe ser mayor que cero'
+            return 2
+          fi
+          shift
+        else
+          cmd=("$@")
+          break
+        fi
+        ;;
+    esac
+  done
+
+  if (( ${#cmd} && secs > 0 )); then
+    print -u2 'cafe: no combines una duración con un comando (usa `timeout`).'
+    return 2
+  fi
+
+  # macOS: caffeinate nativo
+  if [[ $OSTYPE == darwin* ]]; then
+    local -a args=(caffeinate)
+    if [[ $mode == full ]]; then
+      args+=(-d -i)
+    else
+      args+=(-i)
+    fi
+    (( secs > 0 )) && args+=(-t "$secs")
+    (( lid )) && print -u2 'cafe: en macOS, cerrar la tapa siempre duerme el equipo.'
+
+    if (( ${#cmd} )); then
+      "${args[@]}" "${cmd[@]}"
+      return
+    fi
+    if (( bg )); then
+      nohup "${args[@]}" >/dev/null 2>&1 < /dev/null &
+      _cafe_track $!
+      print "cafe: activo en segundo plano (pid $!) — 'cafe stop' para parar"
+    else
+      print 'cafe: activo — Ctrl+C para terminar'
+      "${args[@]}"
+    fi
+    return
+  fi
+
+  # Linux: systemd-inhibit; en KDE se suma kde-inhibit para el bloqueo
+  if (( ! $+commands[systemd-inhibit] )); then
+    print -u2 'cafe: no encontré systemd-inhibit (¿sistema sin systemd?).'
+    return 127
+  fi
+
+  local what
+  if [[ $mode == full ]]; then
+    what='idle:sleep'
+  else
+    what='sleep'
+  fi
+  (( lid )) && what="${what}:handle-lid-switch"
+
+  local -a args=(systemd-inhibit --what="$what" --who='cafe' --why="cafe ${mode}" --mode=block)
+
+  # En KDE, systemd-inhibit no frena el bloqueo de pantalla; kde-inhibit sí.
+  # Solo en modo full: en work la pantalla debe poder apagarse/bloquearse.
+  if [[ $mode == full && ${XDG_CURRENT_DESKTOP:-} == *KDE* ]] && (( $+commands[kde-inhibit] )); then
+    args=(kde-inhibit --power --screenSaver "${args[@]}")
+  fi
+
+  if (( ${#cmd} )); then
+    "${args[@]}" "${cmd[@]}"
+    return
+  fi
+
+  if (( secs > 0 )); then
+    args+=(sleep "$secs")
+  else
+    args+=(sleep 2147483647)
+  fi
+
+  if (( bg )); then
+    nohup "${args[@]}" >/dev/null 2>&1 < /dev/null &
+    _cafe_track $!
+    print "cafe: activo en segundo plano (pid $!) — 'cafe stop' para parar"
+  else
+    if [[ $mode == full ]]; then
+      print 'cafe: sistema y pantalla despiertos — Ctrl+C para terminar'
+    else
+      print 'cafe: sistema despierto (la pantalla puede apagarse) — Ctrl+C para terminar'
+    fi
+    "${args[@]}"
+  fi
+}
+
+# Atajos cortos (funciones para que funcionen también dentro de scripts/eval)
+caf() { cafe "$@" }
+cafework() { cafe work "$@" }
+cafefull() { cafe "$@" }
+cafestop() { cafe stop "$@" }
+cafestatus() { cafe status "$@" }
