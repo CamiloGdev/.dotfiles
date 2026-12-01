@@ -49,6 +49,7 @@
   "providers": {
     "openai": {
       "settings": {
+        "headerTimeout": 300000,
         "chunkTimeout": 300000,
         "timeout": 300000
       }
