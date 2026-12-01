@@ -100,3 +100,12 @@ palette = 12=#a3d4d5
 palette = 13=#ffaeea
 palette = 14=#7fb4ca
 palette = 15=#f3f6f9
+
+
+# ┌──────────────────────────────────────────────────────────────────────────────┐
+# │                         LOCAL MACHINE OVERRIDES                              │
+# └──────────────────────────────────────────────────────────────────────────────┘
+
+# Optional per-machine overrides (not versioned). Example on Arch:
+# ~/.config/ghostty-local.conf with background-opacity/window-decoration.
+config-file = ?~/.config/ghostty-local.conf
