@@ -8,6 +8,8 @@
 #
 # Nota: se instala/actualiza, no se desinstala nada. Las extensiones extra de
 # cada editor se conservan.
+#
+# Guía completa: vscode/README.md
 
 set -u
 
