@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# mcp-doctor — estado y reconexión de servidores MCP del servicio compartido de OpenCode.
+#
+#   mcp-doctor                      # estado de playwright + reconecta si falló
+#   mcp-doctor notion playwright    # varios servidores
+#   mcp-doctor --dir ~/otro/proyecto
+#   mcp-doctor --list               # solo estado, sin reconectar
+#   mcp-doctor --reload             # recarga la location completa (equivale a /reload)
+#
+# No imprime credenciales. Requiere el servicio de OpenCode corriendo.
+set -uo pipefail
+
+SERVICE_JSON="$HOME/.config/opencode/service.json"
+DIR="$PWD"
+LIST_ONLY=0
+RELOAD=0
+SERVERS=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir)   DIR="${2:?falta el valor de --dir}"; shift 2 ;;
+    --list)  LIST_ONLY=1; shift ;;
+    --reload) RELOAD=1; shift ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -*)      echo "opción desconocida: $1" >&2; exit 2 ;;
+    *)       SERVERS+=("$1"); shift ;;
+  esac
+done
+
+[ ${#SERVERS[@]} -eq 0 ] && SERVERS=(playwright)
+
+case "$DIR" in
+  "~")   DIR="$HOME" ;;
+  "~/"*) DIR="$HOME/${DIR#\~/}" ;;
+esac
+[ -d "$DIR" ] || { echo "✗ directorio inexistente: $DIR" >&2; exit 2; }
+
+[ -r "$SERVICE_JSON" ] || {
+  echo "✗ no encuentro $SERVICE_JSON" >&2
+  echo "  ¿está corriendo OpenCode? Probá: opencode service status" >&2
+  exit 2
+}
+
+PW=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["password"])' "$SERVICE_JSON" 2>/dev/null) || {
+  echo "✗ no pude leer el password del servicio" >&2; exit 2
+}
+
+PID=$(pgrep -f "opencode serve --service" 2>/dev/null | head -1)
+if [ -n "${PID:-}" ]; then
+  PORT=$(lsof -nP -iTCP -sTCP:LISTEN -a -p "$PID" -F n 2>/dev/null \
+    | sed -n 's/^n127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p' | head -1)
+else
+  PORT=$(lsof -nP -iTCP -sTCP:LISTEN -a -c opencode -F n 2>/dev/null \
+    | sed -n 's/^n127\.0\.0\.1:\([0-9][0-9]*\)$/\1/p' | head -1)
+fi
+[ -n "${PORT:-}" ] || {
+  echo "✗ el servicio de OpenCode no está escuchando" >&2
+  echo "  Probá: opencode service status / opencode service restart" >&2
+  exit 2
+}
+
+ENCODED_DIR=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$DIR")
+BASE="http://127.0.0.1:$PORT"
+AUTH="opencode:$PW"
+
+api() { curl -sS --max-time 30 -u "$AUTH" -X "$1" "$BASE$2"; }
+
+echo "servicio OpenCode  puerto $PORT"
+echo "directorio         $DIR"
+echo
+
+if [ "$RELOAD" -eq 1 ]; then
+  echo "→ recargando la location (equivalente a /reload)…"
+  code=$(curl -sS --max-time 60 -u "$AUTH" -X POST -o /dev/null -w '%{http_code}' \
+    "$BASE/api/location/reload?location%5Bdirectory%5D=$ENCODED_DIR")
+  if [ "$code" = "204" ] || [ "$code" = "200" ]; then
+    sleep 2
+    echo "✓ location recargada"
+  else
+    echo "✗ la recarga devolvió HTTP $code (probá /reload en la TUI)" >&2
+  fi
+  echo
+fi
+
+STATUS_JSON=$(api GET "/api/mcp?location%5Bdirectory%5D=$ENCODED_DIR") || {
+  echo "✗ no pude consultar /api/mcp" >&2; exit 2
+}
+
+echo "estado actual"
+printf '%s' "$STATUS_JSON" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+for s in d.get("data",[]):
+    st=s.get("status",{})
+    err=(" — "+st["error"]) if st.get("error") else ""
+    print("  %-16s %-14s%s" % (s.get("name","?"), st.get("status","?"), err))
+'
+echo
+
+status_of() {
+  printf '%s' "$STATUS_JSON" | python3 -c '
+import json,sys
+name=sys.argv[1]
+d=json.load(sys.stdin)
+for s in d.get("data",[]):
+    if s.get("name")==name:
+        st=s.get("status",{})
+        print(st.get("status","?"))
+        sys.exit(0)
+print("missing")
+' "$1"
+}
+
+if [ "$LIST_ONLY" -eq 1 ]; then
+  exit 0
+fi
+
+pending=()
+for s in "${SERVERS[@]}"; do
+  st=$(status_of "$s")
+  case "$st" in
+    connected)     echo "✓ ${s} ya está conectado" ;;
+    missing)       echo "✗ ${s} no está configurado en este directorio" ;;
+    needs_auth)    echo "⚠ ${s} requiere login: usá /mcps y elegí «${s}»" ;;
+    *)             echo "→ ${s} está en «${st}»; reconectando…"; pending+=("$s") ;;
+  esac
+done
+
+if [ ${#pending[@]} -eq 0 ]; then
+  exit 0
+fi
+
+# Los MCP locales con npx necesitan el registro de npm para arrancar: esperar red.
+if ! curl -sSf --max-time 4 -o /dev/null https://registry.npmjs.org/-/ping 2>/dev/null; then
+  echo "  …sin salida al registro de npm; esperando red (hasta 10s)"
+  for _ in 1 2 3 4 5; do
+    sleep 2
+    curl -sSf --max-time 4 -o /dev/null https://registry.npmjs.org/-/ping 2>/dev/null && break
+  done
+fi
+
+rc=0
+for s in "${pending[@]}"; do
+  code=$(curl -sS --max-time 60 -u "$AUTH" -X POST -o /dev/null -w '%{http_code}' \
+    "$BASE/api/experimental/mcp/$s/connect?location%5Bdirectory%5D=$ENCODED_DIR")
+  if [ "$code" != "204" ] && [ "$code" != "200" ]; then
+    echo "✗ $s: el endpoint de reconexión devolvió HTTP $code"
+    echo "  Probá en la TUI: /mcps → $s → connect"
+    rc=1
+    continue
+  fi
+  for _ in 1 2 3 4 5; do
+    sleep 1
+    STATUS_JSON=$(api GET "/api/mcp?location%5Bdirectory%5D=$ENCODED_DIR")
+    [ "$(status_of "$s")" = "connected" ] && break
+  done
+  if [ "$(status_of "$s")" = "connected" ]; then
+    echo "✓ $s conectado"
+  else
+    echo "✗ $s sigue en «$(status_of "$s")»: revisá la red y ~/.local/share/opencode/log/opencode.log"
+    rc=1
+  fi
+done
+
+exit "$rc"
