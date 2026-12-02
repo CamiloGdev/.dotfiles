@@ -68,6 +68,8 @@ Seguir los pasos de instalación usando apt repository de la página oficial de 
 
 ## Herdr en Arch Linux
 
+> Documentación completa y troubleshooting: [`herdr/README.md`](../herdr/README.md).
+
 Herdr usa `setsid` en Linux: el server se desacopla de la terminal y sobrevive al
 cierre del cliente. Al volver a ejecutar `herdr` se re-adjunta al mismo server;
 si el server se reinicia, restaura layout y sesiones de agentes gracias a
