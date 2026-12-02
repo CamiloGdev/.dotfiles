@@ -6,7 +6,7 @@ opencode 1.x, Codex CLI y kiro-cli.
 ## 0. Requisitos
 
 - `git >= 2.41` — `git --version` (OCR lo exige para diffs y file selection).
-- Node 18+ — `node --version` (Skills CLI + plugin opencode).
+- Node 22.20+ — `node --version` (Skills CLI + plugin opencode).
 - Homebrew (macOS) — o adapta el paso 1 a tu package manager.
 - Este repo de dotfiles clonado (para `ai-tools/`).
 
@@ -46,13 +46,15 @@ Reinicia opencode después.
 ## 3. Skills de terceros (Elixir globales + archify, no propios)
 
 Se instalan con el Skills CLI de Vercel (`skills.sh`, ~70 agentes incl.
-opencode/codex/kiro-cli). Con `-g` instala en `~/.agents/skills/`
-(universal, enlaza a todos los agentes detectados) sin instalar nada global:
+opencode/codex/kiro-cli). Está instalado globalmente (`npm install -g skills`)
+y también se puede usar con `npx skills`. Con `-g` instala en
+`~/.agents/skills/` (universal, enlaza a todos los agentes detectados):
 
 ```bash
+skills --version
+skills list -g                                      # globales administrados
 npx skills find elixir                              # descubre
 npx skills add -g -a '*' <owner/repo> --skill <nombre> -y   # instala
-npx skills list -g                                  # lista globales
 npx skills update -g                                # actualiza los que tengan upstream
 ```
 
@@ -67,16 +69,20 @@ Los skills de terceros que usa este sistema (todos globales):
 Alibaba). No se usa un `elixir-expert` genérico: el detalle OTP/Ecto/anti-
 patrones ya lo cubren los `elixir-*` anteriores.
 
-Nota: `archify` y el resto de terceros viven en `~/.agents/skills/`. Para
-Claude Code, enlaza `~/.claude/skills -> ../.agents/skills` (ruta relativa a
-`~/.claude`, no a `~`; un `.agents/skills` sin `../` queda roto).
+Nota: `archify` y el resto de terceros viven en `~/.agents/skills/`.
+OpenCode/Codex/Cline leen ese directorio directamente. Para Claude, Goose,
+Kiro, Cursor, Gemini y Copilot, `install.sh` llama a
+`link-agent-skills.sh`, que crea un symlink por skill en el directorio global
+del agente si existe. Si instalas otro agente, agrega su ruta global a ese
+script (o usa `npx skills add -g -a <agente>`).
 
 ## 4. Skills propios (vendored en `ai-tools/skills/`)
 
 `elixir-review/`, `team-review/`, `collaborative-pr-review/`,
 `elixir-review-wenia/` (con `references/`) y `wenia-elixir-style-guide/`
 (copia de la guía oficial). Instalar como symlinks (una sola fuente de
-verdad):
+verdad). `install.sh` lo hace automáticamente recorriendo `skills/*/`; el loop
+manual equivalente es:
 
 ```bash
 for s in elixir-review team-review collaborative-pr-review elixir-review-wenia wenia-elixir-style-guide; do

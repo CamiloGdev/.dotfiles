@@ -15,8 +15,11 @@ Sistema de code review en 3 capas, sin duplicación entre ellas:
 - `USO.md` — guía de uso: ocr solo, elixir-review, elixir-review-wenia,
   team-review (y cómo decirle qué wrapear). Incluye tabla fast vs team.
 - `install.sh` — instalador mecánico idempotente (ocr, plugin opencode,
-  symlinks de skills propios, rule global). Los skills de terceros y el
-  cableado del workspace Wenia van manual según `SETUP.md`.
+  symlinks de skills propios, enlaces a agentes detectados, rule global).
+  Los skills de terceros y el cableado del workspace Wenia van manual según
+  `SETUP.md`.
+- `link-agent-skills.sh` — enlaza `~/.agents/skills` en los directorios
+  globales de Claude, Goose, Kiro, Cursor, Gemini y Copilot si existen.
 - `skills/` — fuente versionada de los skills propios:
   `elixir-review/`, `team-review/`, `collaborative-pr-review/`,
   `elixir-review-wenia/` (con `references/wenia-rule.json` y
