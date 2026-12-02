@@ -1,6 +1,13 @@
 # asdf configuration (Go version) - Universal
 export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
 
+# User-local binaries (herdr, oc-*, mcp-doctor, etc.) for every zsh shell,
+# including non-interactive ones launched by terminals/desktop entries.
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+
 # asdf locations for tools that resolve versions themselves (notably the
 # Mason elixir-ls launcher used by Neovim's ElixirLS: without these it
 # picks the wrong Elixir and project deps fail to load).
