@@ -129,7 +129,7 @@ source $ZSH/oh-my-zsh.sh
 # alias ohmyzsh="mate ~/.oh-my-zsh"
 
 # ==========================
-# Ajustes de configuración CamiloGdev
+# Ajustes de configuración personal
 # ==========================
 
 # verifica si el archivo de alias existe y lo carga
