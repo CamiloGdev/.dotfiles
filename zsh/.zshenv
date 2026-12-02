@@ -9,3 +9,11 @@ export ASDF_DATA_DIR="$HOME/.asdf"
 
 # New Relic MCP credentials for processes started from any zsh shell.
 [[ -f "$HOME/.config/newrelic/nerdgraph.env" ]] && source "$HOME/.config/newrelic/nerdgraph.env"
+
+# Herdr config: macOS keeps the default config.toml; Linux/Arch uses the
+# Linux-specific file. Both live in the herdr dotfiles package.
+if [[ "${OSTYPE:-}" == darwin* ]]; then
+  unset HERDR_CONFIG_PATH
+else
+  export HERDR_CONFIG_PATH="$HOME/.config/herdr/config.linux.toml"
+fi

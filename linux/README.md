@@ -73,13 +73,15 @@ cierre del cliente. Al volver a ejecutar `herdr` se re-adjunta al mismo server;
 si el server se reinicia, restaura layout y sesiones de agentes gracias a
 `[session] resume_agents_on_restore = true` y a la integración de OpenCode.
 
-- Config Arch: `stow --no-folding herdr-arch -t ~` (no usar el paquete `herdr`,
-  que es el de macOS).
+- Config centralizada: el paquete `herdr` contiene `config.toml` (macOS) y
+  `config.linux.toml` (Arch/Linux). `zsh/.zshenv` exporta `HERDR_CONFIG_PATH`
+  al archivo Linux solo fuera de macOS; macOS sigue usando `config.toml`.
+  Stow en ambos OS: `stow --no-folding herdr -t ~`.
 - Integración OpenCode: el plugin TUI V2 ya está en `opencode/`; el plugin
   server-side `herdr-agent-state.js` se instala con
-  `herdr integration install opencode`. En V2, Herdr puede reportar
-  `needs repair` por el registro V1 en `tui.jsonc`; es esperado si se usa solo
-  V2, no re-agregar el plugin V1.
+  `herdr integration install opencode`. Si el repo ya usa V2, revisá que el
+  installer no re-agregue el plugin V1 en `tui.jsonc`; el aviso
+  `needs repair` es esperado en V2.
 - Autorestore: `stow --no-folding systemd -t ~`,
   `systemctl --user daemon-reload` y
   `systemctl --user enable --now opencode-autorestore.service`.
