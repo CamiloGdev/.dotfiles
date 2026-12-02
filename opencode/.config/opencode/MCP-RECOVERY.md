@@ -248,21 +248,24 @@ herdr agent list | python3 -c "import json,sys;[print(a['pane_id'],a.get('termin
 
 ### Re-attach automático (`oc-service-watch`)
 
-Un LaunchAgent (`com.user.opencode-autorestore`) corre `oc-service-watch`, que
-vigila el `pid` en `~/.local/state/opencode/service.json`. **Solo cuando el pid
-cambia** (sleep/wake, `service restart`, `service set …`, actualización) espera a
-que el servicio responda y corre `oc-panes-restore`. Mientras el servicio está
-estable no toca ningún pane, así que no interfiere con un chat nuevo.
+Un LaunchAgent (por ejemplo `com.example.opencode-autorestore`) corre
+`oc-service-watch`, que vigila el `pid` en `~/.local/state/opencode/service.json`.
+**Solo cuando el pid cambia** (sleep/wake, `service restart`, `service set …`,
+actualización) espera a que el servicio responda y corre `oc-panes-restore`.
+Mientras el servicio está estable no toca ningún pane, así que no interfiere con
+un chat nuevo.
 
 ```sh
-launchctl print gui/$(id -u)/com.user.opencode-autorestore | head
+# Usa el label con el que instalaste el LaunchAgent.
+LABEL="com.example.opencode-autorestore"
+launchctl print gui/$(id -u)/"$LABEL" | head
 tail -f ~/.local/state/opencode/autorestore.log
 
 # pausar sin descargar el agente
 touch ~/.local/state/opencode/autorestore.pause   # reanudar: rm el archivo
 
 # desinstalar
-launchctl bootout gui/$(id -u)/com.user.opencode-autorestore
+launchctl bootout gui/$(id -u)/"$LABEL"
 ```
 
 ### Alinear versiones tras `brew upgrade`

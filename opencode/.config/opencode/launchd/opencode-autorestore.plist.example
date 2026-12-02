@@ -1,22 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: replace com.example with your reverse-DNS label and YOUR_USER
+     with your macOS username before copying to ~/Library/LaunchAgents/. -->
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.user.opencode-autorestore</string>
+    <string>com.example.opencode-autorestore</string>
 
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>/Users/user/.local/bin/oc-service-watch</string>
+        <string>/Users/YOUR_USER/.local/bin/oc-service-watch</string>
     </array>
 
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/user/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>/Users/YOUR_USER/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>HOME</key>
-        <string>/Users/user</string>
+        <string>/Users/YOUR_USER</string>
         <key>HERDR_ENV</key>
         <string>1</string>
     </dict>
@@ -33,8 +35,8 @@
     <true/>
 
     <key>StandardOutPath</key>
-    <string>/Users/user/.local/state/opencode/autorestore.launchd.log</string>
+    <string>/Users/YOUR_USER/.local/state/opencode/autorestore.launchd.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/user/.local/state/opencode/autorestore.launchd.log</string>
+    <string>/Users/YOUR_USER/.local/state/opencode/autorestore.launchd.log</string>
 </dict>
 </plist>

@@ -11,8 +11,8 @@ distintos.
 | `herdr/.config/herdr/config.toml` | macOS | Config original, prefix Hyper de Karabiner (`ctrl+alt+cmd+shift+a`). **No tocar al sincronizar Linux.** |
 | `herdr/.config/herdr/config.linux.toml` | Arch/Linux | Config Linux, prefix `ctrl+b`, `resume_agents_on_restore = true`. |
 | `zsh/.zshenv` | Ambos | Selecciona `HERDR_CONFIG_PATH` según `OSTYPE`. |
-| `systemd/.config/systemd/user/opencode-autorestore.service` | Arch/Linux | Equivalente al LaunchAgent `com.user.opencode-autorestore` de macOS. |
-| `opencode/.config/opencode/launchd/com.user.opencode-autorestore.plist` | macOS | LaunchAgent original del autorestore. |
+| `systemd/.config/systemd/user/opencode-autorestore.service` | Arch/Linux | Equivalente al LaunchAgent `opencode-autorestore` de macOS. |
+| `opencode/.config/opencode/launchd/opencode-autorestore.plist.example` | macOS | Plantilla del LaunchAgent; reemplaza `YOUR_USER` y el label al instalarlo. |
 
 ## Cómo se elige el archivo
 
