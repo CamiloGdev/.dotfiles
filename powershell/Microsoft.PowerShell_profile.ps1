@@ -1,4 +1,4 @@
-# Author: CamiloGdev (user)
+# PowerShell profile
 # Description: This is the profile for PowerShell 7.0.0 and later versions.
 
 # Initializes oh-my-posh with themes from the theme library that are defined in the POSH_THEMES_PATH environment variable.

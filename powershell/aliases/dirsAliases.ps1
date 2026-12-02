@@ -50,6 +50,6 @@ Set-Alias dotfiles Get-JumpDotfiles
 # Set-Alias cdc Get-JumpRepositories
 
 # function Get-JumpWorkRepositories {
-#     Set-Location "$env:USERPROFILE\Documents\YourUser\nova\repositories"
+#     Set-Location "$env:USERPROFILE\Documents\YourUser\work\repositories"
 # }
 # Set-Alias cdw Get-JumpWorkRepositories
