@@ -265,6 +265,41 @@ perfiles se gestionan aparte: sus extensiones no salen en `--list-extensions` de
 perfil por defecto. Para diferencias entre editores, usa los overlays; para
 diferencias entre proyectos, usa perfiles.
 
+## Extensiones deshabilitadas (enable/disable)
+
+`status` y `sync` gestionan qué está **instalado**, no qué está **habilitado**.
+Deshabilitar una extensión desde la UI no la saca de `--list-extensions`: sigue
+instalada y el manifiesto la sigue considerando presente. Eso es deliberado: el
+estado habilitado/deshabilitado es estado interno del editor.
+
+Por qué no se sincroniza automáticamente:
+
+- El CLI solo tiene `--disable-extension`, y es **no persistente** (solo para la
+  ventana que se abre); no hay `--enable-extension`.
+- El estado persistente vive en `state.vscdb` (SQLite interno). Editarlo a mano
+  mientras el editor está abierto es frágil y se puede sobrescribir.
+- VS Code Settings Sync sí sincroniza enablement, pero solo dentro de VS Code;
+  Cursor y Kiro no comparten ese estado.
+
+Para inspeccionarlo (solo lectura, macOS):
+
+```bash
+for e in code cursor kiro; do
+  case "$e" in
+    code)   db="$HOME/Library/Application Support/Code/User/globalStorage/state.vscdb" ;;
+    cursor) db="$HOME/Library/Application Support/Cursor/User/globalStorage/state.vscdb" ;;
+    kiro)   db="$HOME/Library/Application Support/Kiro/User/globalStorage/state.vscdb" ;;
+  esac
+  echo "### $e"
+  sqlite3 -readonly "$db" \
+    "SELECT value FROM ItemTable WHERE key='extensionsIdentifiers/disabled';" \
+    | jq -r '.[].id' 2>/dev/null | sort
+done
+```
+
+Si quieres alinear el enablement, hazlo desde la UI de cada editor (o usa
+perfiles). No lo cambies tocando `state.vscdb`.
+
 ## Redes con inspección TLS (solo macOS)
 
 Node/Electron no confía en las CAs del llavero del sistema, así que el script

@@ -6,8 +6,10 @@ está en `vscode/README.md`; esto es el "qué hacer y en qué orden" para un age
 
 ## Alcance
 
-- **Sí:** extensiones de VS Code (`code`), Cursor/Grok Build (`cursor`) y Kiro
-  (`kiro`).
+- **Sí:** qué extensiones están instaladas en VS Code (`code`), Cursor/Grok Build
+  (`cursor`) y Kiro (`kiro`).
+- **No:** el estado habilitado/deshabilitado de cada extensión. Ese estado es
+  interno del editor y no se gestiona con este manifiesto (ver más abajo).
 - **No:** `settings.json`, `keybindings.json`, snippets, perfiles de VS Code ni
   ajustes internos de cada fork. Eso se gestiona aparte con stow.
 - **No:** symlinks o directorios de extensiones compartidos entre editores. Cada
@@ -240,6 +242,44 @@ motor resuelve la última compatible.
 El overlay correcto es `extensions.<editor>.txt`, donde `<editor>` es `code`,
 `cursor` o `kiro`.
 
+## Habilitadas vs deshabilitadas (fuera de alcance)
+
+`status` y `sync` solo miran **instalación**. Una extensión deshabilitada sigue
+apareciendo en `--list-extensions` y el manifiesto la sigue considerando
+instalada; por eso `status` puede decir `OK` aunque el enablement no coincida
+entre editores.
+
+No intentes sincronizar enable/disable con este script:
+
+- El CLI solo tiene `--disable-extension`, y es **no persistente** (solo para la
+  ventana que se abre). No hay `--enable-extension`.
+- El estado persistente está en `state.vscdb`, que es estado interno del editor.
+  No lo edites a mano: el editor puede sobrescribirlo o corromperse.
+- VS Code Settings Sync sí sincroniza enablement, pero solo dentro de VS Code.
+
+Si el usuario pregunta si las deshabilitadas están sincronizadas, inspecciona en
+solo lectura (macOS) y reporta diferencias:
+
+```bash
+for e in code cursor kiro; do
+  case "$e" in
+    code)   db="$HOME/Library/Application Support/Code/User/globalStorage/state.vscdb" ;;
+    cursor) db="$HOME/Library/Application Support/Cursor/User/globalStorage/state.vscdb" ;;
+    kiro)   db="$HOME/Library/Application Support/Kiro/User/globalStorage/state.vscdb" ;;
+  esac
+  echo "### $e"
+  sqlite3 -readonly "$db" \
+    "SELECT value FROM ItemTable WHERE key='extensionsIdentifiers/disabled';" \
+    | jq -r '.[].id' 2>/dev/null | sort
+done
+```
+
+La única acción permitida es recomendar al usuario alinear desde la UI de cada
+editor (o usar perfiles). No edites `state.vscdb` ni prometas que el script lo
+hará. IDs que aparezcan como deshabilitados pero no estén en el manifiesto (por
+ejemplo `github.copilot-chat`) son estado residual o built-ins: no los añadas al
+manifiesto por ese motivo.
+
 ## Diagnóstico de fallos
 
 ### `==> code: no está en PATH, se omite`
@@ -410,3 +450,4 @@ o documentación.
 - [ ] `OK` en los tres editores, o extras deliberados en overlays.
 - [ ] Si se tocó el manifiesto: diff revisado, commit y push hechos.
 - [ ] `vscode/settings.json` y otros cambios personales intactos.
+- [ ] Recuerda: `OK` significa **instaladas**, no necesariamente habilitadas.

@@ -14,7 +14,6 @@ zhuangtongfa.material-theme
 # Productividad / navegación
 asvetliakov.vscode-neovim
 ryuta46.multi-command
-drcika.apc-extension
 usernamehw.errorlens
 
 # Git
