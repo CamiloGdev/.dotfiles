@@ -1,0 +1,3 @@
+# Extensiones que solo aplican a Cursor / Grok Build.
+# La lista compartida está en extensions.txt.
+# Formato: publisher.extension

@@ -1,0 +1,4 @@
+# ID canónico <TAB> editor <TAB> ID que usa ese marketplace
+# Solo hace falta para IDs que cambian entre VS Code Marketplace y OpenVSX.
+elixir-lsp.elixir-ls	code	JakeBecker.elixir-ls
+victorbjorklund.phoenix	code	phoenixframework.phoenix

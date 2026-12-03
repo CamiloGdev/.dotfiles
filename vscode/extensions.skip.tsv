@@ -1,0 +1,8 @@
+# ID canónico <TAB> editor donde NO debe instalarse.
+# Útil si una extensión está en el manifiesto compartido pero ese marketplace
+# no la tiene. Para una extensión que solo usa un editor, mejor usa
+# extensions.<editor>.txt que añadirla aquí.
+#
+# Ejemplo: yinfei.luahelper no existe en OpenVSX (Cursor/Kiro).
+# yinfei.luahelper	cursor
+# yinfei.luahelper	kiro

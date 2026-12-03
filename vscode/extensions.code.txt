@@ -1,0 +1,6 @@
+# Extensiones que solo aplican a VS Code.
+# La lista compartida está en extensions.txt.
+# Formato: publisher.extension
+#
+# Ejemplo: yinfei.luahelper solo existe en el marketplace de VS Code.
+# yinfei.luahelper

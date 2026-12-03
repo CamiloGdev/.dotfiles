@@ -1,7 +1,11 @@
-# Extensiones compartidas para Kiro / Cursor / VS Code.
-# Fuente de verdad: lo instalado en Kiro.
+# Extensiones compartidas entre VS Code, Cursor/Grok Build y Kiro.
+# Fuente de verdad: este archivo, no lo instalado en un editor concreto.
 # Se aplican con: vscode/sync-extensions.sh
 # Formato: publisher.extension (sin versión; cada editor resuelve la última compatible).
+#
+# IDs que cambian según el marketplace: extensions.aliases.tsv
+# Extensiones solo para un editor:         extensions.<editor>.txt
+# Extensiones no disponibles en un editor: extensions.skip.tsv
 
 # UI / tema
 Catppuccin.catppuccin-vsc
@@ -20,15 +24,16 @@ donjayamanne.githistory
 GitHub.vscode-pull-request-github
 
 # Elixir / Erlang
-# Kiro/VS Code lo tienen como JakeBecker.elixir-ls; Cursor lo sirve como
-# elixir-lsp.elixir-ls (misma extensión). El script resuelve el alias.
-JakeBecker.elixir-ls
+# En VS Code el marketplace usa JakeBecker.elixir-ls; Cursor y Kiro usan
+# elixir-lsp.elixir-ls. El alias está en extensions.aliases.tsv.
+elixir-lsp.elixir-ls
 pantajoe.vscode-elixir-credo
+# Igual que ElixirLS: OpenVSX lo publica como victorbjorklund.phoenix y el
+# marketplace de VS Code como phoenixframework.phoenix.
+victorbjorklund.phoenix
 
 # Lua
 sumneko.lua
-# yinfei.luahelper solo existe en el marketplace de VS Code; Cursor lo omite.
-yinfei.luahelper
 
 # Formato / lint / texto
 biomejs.biome
@@ -36,16 +41,22 @@ streetsidesoftware.code-spell-checker
 streetsidesoftware.code-spell-checker-spanish
 DavidAnson.vscode-markdownlint
 
+# Markdown
+bierner.markdown-mermaid
+bierner.markdown-preview-github-styles
+
 # Datos / diagramas / API
 mechatroner.rainbow-csv
 MermaidChart.vscode-mermaid-chart
 onlyutkarsh.mermaid-diagram-lens
-bierner.markdown-mermaid
 humao.rest-client
 bruno-api-client.bruno
 
 # YAML / infra
 redhat.vscode-yaml
+
+# AWS
+amazonwebservices.aws-toolkit-vscode
 
 # Otros
 sst-dev.opencode
