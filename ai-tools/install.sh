@@ -56,3 +56,6 @@ else
 fi
 
 echo "listo. Siguiente: SETUP.md pasos 3 (skills terceros), 6 (workspace Wenia) y 7 (verificación)."
+
+# 5. Regla global de nombres (R-NAMES-01)
+sh "$AI_TOOLS_DIR/link-agent-rules.sh"

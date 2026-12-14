@@ -34,7 +34,7 @@ cd ~/.config/opencode && npm init -y 2>/dev/null
 npm install @opencode-ai/plugin   # omite si ya está en package.json
 ```
 
-O hazlo correr con `ai-tools/install.sh` (hace los pasos 1, 2, 4 y 5).
+O hazlo correr con `ai-tools/install.sh` (hace los pasos 1, 2, 4, 5 y 5b).
 Reinicia opencode después.
 
 > Nota: solo las herramientas del plugin (`ocr_review`, `/ocr-review`) usan el
@@ -85,7 +85,7 @@ verdad). `install.sh` lo hace automáticamente recorriendo `skills/*/`; el loop
 manual equivalente es:
 
 ```bash
-for s in elixir-review team-review collaborative-pr-review elixir-review-wenia wenia-elixir-style-guide; do
+for s in elixir-review team-review collaborative-pr-review elixir-review-wenia wenia-elixir-style-guide reference-names-not-codes; do
   ln -sfn "$HOME/.dotfiles/ai-tools/skills/$s" "$HOME/.agents/skills/$s"
 done
 ```
@@ -99,6 +99,26 @@ En el workspace Wenia los dos skills Wenia se enlazan también en
 mkdir -p ~/.opencodereview
 cp ai-tools/rule.json.d/elixir-global-rule.json ~/.opencodereview/rule.json
 ```
+
+## 5b. Regla global de nombres (R-NAMES-01)
+
+Regla always-on para todos los agentes y proyectos: nunca nombrar un repo,
+servicio o proyecto solo por su código (fuente:
+`ai-tools/rules/reference-names-not-codes.md`, glosario:
+`ai-tools/glossary/repo-names.md`, skill: `reference-names-not-codes`).
+
+```bash
+sh ai-tools/link-agent-rules.sh
+ls -l ~/.claude/CLAUDE.md ~/.config/opencode/AGENTS.md ~/.kiro/steering/AGENTS.md \
+      ~/.codex/AGENTS.override.md ~/.gemini/GEMINI.md ~/.agents/glossary/repo-names.md
+```
+
+Cada target debe ser un symlink a
+`.../ai-tools/rules/reference-names-not-codes.md` (el glosario, a
+`.../ai-tools/glossary/repo-names.md`). Codex y Gemini solo se enlazan si
+existen `~/.codex` y `~/.gemini`. Si un target ya era un archivo real, el
+script no lo toca y avisa: importa la regla a mano. Reinicia las sesiones de
+los agentes para que la carguen.
 
 ## 6. Cableado workspace Wenia (solo máquinas con ese checkout)
 
