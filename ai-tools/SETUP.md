@@ -70,10 +70,11 @@ Alibaba). No se usa un `elixir-expert` genérico: el detalle OTP/Ecto/anti-
 patrones ya lo cubren los `elixir-*` anteriores.
 
 Nota: `archify` y el resto de terceros viven en `~/.agents/skills/`.
-OpenCode/Codex/Cline leen ese directorio directamente. Para Claude, Goose,
-Kiro, Cursor, Gemini y Copilot, `install.sh` llama a
-`link-agent-skills.sh`, que crea un symlink por skill en el directorio global
-del agente si existe. Si instalas otro agente, agrega su ruta global a ese
+OpenCode/Codex/Cline leen ese directorio directamente. `install.sh` llama a
+`link-agent-skills.sh`, que crea un symlink por skill en los directorios
+globales reales (Goose, Cursor, Gemini y Copilot) y omite los que ya son un
+symlink al directorio canónico (Claude Code y Kiro), para no crear enlaces
+autorreferentes. Si instalas otro agente, agrega su ruta global a ese
 script (o usa `npx skills add -g -a <agente>`).
 
 ## 4. Skills propios (vendored en `ai-tools/skills/`)

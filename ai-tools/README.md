@@ -20,7 +20,8 @@ Sistema de code review en 3 capas, sin duplicación entre ellas:
   Los skills de terceros y el cableado del workspace Wenia van manual según
   `SETUP.md`.
 - `link-agent-skills.sh` — enlaza `~/.agents/skills` en los directorios
-  globales de Claude, Goose, Kiro, Cursor, Gemini y Copilot si existen.
+  globales de Goose, Cursor, Gemini y Copilot si existen; omite los que ya
+  resuelven al canónico (Claude Code, Kiro) para evitar enlaces autorreferentes.
 - `skills/` — fuente versionada de los skills propios:
   `elixir-review/`, `team-review/`, `collaborative-pr-review/`,
   `elixir-review-wenia/` (con `references/wenia-rule.json` y

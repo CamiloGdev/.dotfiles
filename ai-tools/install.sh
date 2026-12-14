@@ -42,8 +42,9 @@ for skill_dir in "$AI_TOOLS_DIR"/skills/*/; do
 done
 
 # 3b. Enlazar el directorio universal a los agentes que usan su propio path.
-# OpenCode/Codex/Cline leen ~/.agents/skills directamente; Claude, Goose, Kiro,
-# Cursor, Gemini y Copilot necesitan enlaces por skill.
+# OpenCode/Codex/Cline leen ~/.agents/skills directamente. Goose, Cursor,
+# Gemini y Copilot usan enlaces por skill. Claude y Kiro se omiten si su
+# directorio de skills ya es un symlink al canónico (`~/.agents/skills`).
 sh "$AI_TOOLS_DIR/link-agent-skills.sh"
 
 # 4. Regla Elixir global
