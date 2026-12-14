@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "_doc": "Layer registry for team-review. Data only: the wrapper logic (SKILL.md, scripts/rule-set.py) never names a language or domain. Rules themselves live in the referenced skills; this file only routes to them and lists the rule IDs a review must be able to cite. See references/rule-sets.md for the schema and how to add an entry.",
+  "base": {
+    "engine": "ocr",
+    "skill": "open-code-review-delegate",
+    "rule_sources": "OCR resolves per file: --rule (custom) > <repo>/.opencodereview/rule.json (project) > ~/.opencodereview/rule.json (global) > built-in (system). First match wins per file; layers are not concatenated.",
+    "gates": {
+      "provider_boundary": {
+        "doc": "references/provider-boundary-gate.md",
+        "paths": [
+          "**/adapters/**",
+          "**/adapter/**",
+          "**/clients/**",
+          "**/client/**",
+          "**/providers/**",
+          "**/integrations/**",
+          "**/gateways/**",
+          "**/*_client.*",
+          "**/*-client.*",
+          "**/*Client.*"
+        ]
+      }
+    }
+  },
+  "languages": [
+    {
+      "id": "elixir",
+      "skill": "elixir-review",
+      "extensions": [".ex", ".exs", ".heex"],
+      "rules_note": "Uses the global ~/.opencodereview/rule.json installed from ai-tools/rule.json.d/elixir-global-rule.json."
+    },
+    {
+      "id": "javascript-typescript",
+      "skill": null,
+      "extensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"],
+      "rules_note": "OCR built-in system rules only; no language skill installed."
+    },
+    {
+      "id": "python",
+      "skill": null,
+      "extensions": [".py", ".pyi", ".ipynb"],
+      "rules_note": "OCR built-in system rules only; no language skill installed."
+    }
+  ],
+  "domains": [
+    {
+      "id": "wenia",
+      "language": "elixir",
+      "skill": "elixir-review-wenia",
+      "style_guide": "wenia-elixir-style-guide",
+      "detect": {
+        "any_path": ["lib/*/domain/ports", "lib/*/adapters", "lib/*/entry_point"],
+        "file_contains": {"mix.exs": "wenia_commons"},
+        "repo_name_regex": "(SRV|LIB)_[0-9]+"
+      },
+      "rule_set": {
+        "skill": "elixir-review-wenia",
+        "path": "references/wenia-rule.json",
+        "marker": "wenia-elixir-style-guide"
+      },
+      "gates": {
+        "provider_boundary": {
+          "paths": ["**/adapters/**/*.ex"],
+          "rule_ids": ["PB-2", "PB-3", "PB-4", "PB-6", "PB-7", "OBS-8"],
+          "style_guide_ids": {"OBS-7": "references/observability.md"}
+        }
+      }
+    }
+  ]
+}

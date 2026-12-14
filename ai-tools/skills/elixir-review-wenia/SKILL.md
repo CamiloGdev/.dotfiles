@@ -66,7 +66,9 @@ Prefer, in order:
    applies it automatically.
 2. Otherwise this skill's `references/wenia-rule.json`. Pass it explicitly:
    `ocr delegate preview --rule <skill-dir>/references/wenia-rule.json`, same
-   flag for `delegate rule`, `review` and `scan`. It is a path-scoped pointer
+   flag for `delegate rule`, `review` and `scan`. `<skill-dir>` is this
+   skill's resolved directory, e.g.
+   `"$(realpath ~/.agents/skills/elixir-review-wenia)"`. It is a path-scoped pointer
    to the style guide rule IDs, so OCR cites them.
 3. The global Elixir `rule.json` covers what this file doesn't match.
 
